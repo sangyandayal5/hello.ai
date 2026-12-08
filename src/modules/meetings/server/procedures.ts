@@ -312,6 +312,7 @@ export const meetingsRouter = createTRPCRouter({
             })
             .returning()
 
+          try {
             const call = streamVideo.video.call("default", createdMeeting.id)
             await call.create({
               data: {
@@ -334,17 +335,29 @@ export const meetingsRouter = createTRPCRouter({
               }
             })
 
-              await streamVideo.upsertUsers([
-                {
-                  id: existingAgent.id,
-                  name: existingAgent.name,
-                  role: "user",
-                  image: generatedAvatarUri({
-                    seed: existingAgent.name,
-                    variant: "botttsNeutral",
-                  })
-                }
-              ])
+            await streamVideo.upsertUsers([
+              {
+                id: existingAgent.id,
+                name: existingAgent.name,
+                role: "user",
+                image: generatedAvatarUri({
+                  seed: existingAgent.name,
+                  variant: "botttsNeutral",
+                })
+              }
+            ])
+          } catch (error) {
+            await db
+              .delete(meetings)
+              .where(eq(meetings.id, createdMeeting.id))
+              .catch(() => {})
+
+            throw new TRPCError({
+              code: "INTERNAL_SERVER_ERROR",
+              message: "Failed to provision video room for meeting",
+              cause: error,
+            })
+          }
 
           return createdMeeting
         }),
@@ -407,5 +420,13 @@ export const meetingsRouter = createTRPCRouter({
               message: 'Meeting not found',
             })
           }
+
+          const call = streamVideo.video.call("default", removedMeeting.id)
+          await Promise.allSettled([
+            call.delete({ hard: true }),
+            streamChat.channel("messaging", removedMeeting.id).delete(),
+          ])
+
+          return removedMeeting
         }),
 })
