@@ -22,18 +22,23 @@ import { ChatCompletionMessageParam } from "openai/resources/index.mjs"
 const openaiClient = new OPENAI({apiKey: process.env.OPENAI_API_KEY!})
 
 const processedChatMessageIds = new Set<string>()
-const MAX_PROCESSED_MESSAGE_IDS = 1000
+const processedWebhookIds = new Set<string>()
+const MAX_PROCESSED_IDS = 1000
 
-function markMessageProcessed(messageId: string): boolean {
-    if (processedChatMessageIds.has(messageId)) {
+function markIdSeen(store: Set<string>, id: string): boolean {
+    if (store.has(id)) {
         return false
     }
-    if (processedChatMessageIds.size >= MAX_PROCESSED_MESSAGE_IDS) {
-        const oldest = processedChatMessageIds.values().next().value
-        if (oldest) processedChatMessageIds.delete(oldest)
+    if (store.size >= MAX_PROCESSED_IDS) {
+        const oldest = store.values().next().value
+        if (oldest) store.delete(oldest)
     }
-    processedChatMessageIds.add(messageId)
+    store.add(id)
     return true
+}
+
+function markMessageProcessed(messageId: string): boolean {
+    return markIdSeen(processedChatMessageIds, messageId)
 }
 
 function verifySignatureWithSDK(body: string, signature: string): boolean {
@@ -43,6 +48,7 @@ function verifySignatureWithSDK(body: string, signature: string): boolean {
 export async function POST(req: NextRequest){
     const signature = req.headers.get("x-signature")
     const apiKey = req.headers.get("x-api-key")
+    const webhookId = req.headers.get("x-webhook-id")
 
     if(!signature || !apiKey){
         return NextResponse.json(
@@ -51,10 +57,23 @@ export async function POST(req: NextRequest){
         )
     }
 
+    const allowedApiKeys = [
+        process.env.NEXT_PUBLIC_STREAM_VIDEO_API_KEY,
+        process.env.NEXT_PUBLIC_STREAM_CHAT_API_KEY,
+    ].filter(Boolean)
+
+    if (allowedApiKeys.length > 0 && !allowedApiKeys.includes(apiKey)) {
+        return NextResponse.json({ error: "Invalid API key" }, { status: 401 })
+    }
+
     const body = await req.text()
 
     if(!verifySignatureWithSDK(body, signature)) {
         return NextResponse.json({error: "Invalid signature"}, {status: 401})
+    }
+
+    if (webhookId && !markIdSeen(processedWebhookIds, webhookId)) {
+        return NextResponse.json({ status: "ok", duplicate: true })
     }
 
     let payload: unknown
@@ -92,6 +111,15 @@ export async function POST(req: NextRequest){
             return NextResponse.json({error: "Meeting not found"}, {status: 404})
         }
 
+        const [existingAgent] = await db
+            .select()
+            .from(agents)
+            .where(eq(agents.id, existingMeeting.agentId))
+
+        if(!existingAgent){
+            return NextResponse.json({error: "Agent not found"}, {status: 404})
+        }
+
         await db 
             .update(meetings)
             .set({
@@ -100,28 +128,23 @@ export async function POST(req: NextRequest){
             })
             .where(eq(meetings.id, existingMeeting.id))
 
-        const [existingAgent] = await db
-        .select()
-        .from(agents)
-        .where(eq(agents.id, existingMeeting.agentId))
-
-        if(!existingAgent){
-            return NextResponse.json({error: "Agent not found"}, {status: 404})
-        }
-
         const call = streamVideo.video.call("default", meetingId)
-        
-          const realtimeClient = await streamVideo.video.connectOpenAi({
-              call,
-              openAiApiKey: process.env.OPENAI_API_KEY!,
-              agentUserId: existingAgent.id,
-          })
-          
-          realtimeClient.updateSession({
-            instructions: existingAgent.instructions,
-            voice: 'verse',
-            turn_detection: { type: 'server_vad' },
-          })
+
+        try {
+            const realtimeClient = await streamVideo.video.connectOpenAi({
+                call,
+                openAiApiKey: process.env.OPENAI_API_KEY!,
+                agentUserId: existingAgent.id,
+            })
+
+            realtimeClient.updateSession({
+                instructions: existingAgent.instructions,
+                voice: 'verse',
+                turn_detection: { type: 'server_vad' },
+            })
+        } catch (err) {
+            console.error("Failed to connect OpenAI Realtime agent to call:", err)
+        }
       }
     
       else if(eventType === "call.session_participant_left"){
