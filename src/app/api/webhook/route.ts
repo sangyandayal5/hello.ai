@@ -171,6 +171,15 @@ export async function POST(req: NextRequest){
               endedAt: new Date(),
             })
             .where(and(eq(meetings.id, meetingId), eq(meetings.status, "active")))
+
+          try {
+            await inngest.send({
+              name: "meetings/session-ended",
+              data: { meetingId },
+            })
+          } catch {
+            // Do not fail webhook ack if Inngest event key is not configured locally
+          }
       }
       else if( eventType === "call.transcription_ready") {
           const event = payload as CallTranscriptionReadyEvent
@@ -188,13 +197,24 @@ export async function POST(req: NextRequest){
                   return NextResponse.json({ error: "Meeting not found"}, {status: 404})
               }
 
-          await inngest.send({
-              name: "meetings/processing",
-              data: {
-                  meetingId: updatedMeeting.id,
-                  transcriptUrl: updatedMeeting.transcriptUrl,
-              },
-          })
+          try {
+              await inngest.send({
+                  name: "meetings/processing",
+                  data: {
+                      meetingId: updatedMeeting.id,
+                      transcriptUrl: updatedMeeting.transcriptUrl,
+                  },
+              })
+          } catch {
+              await db
+                  .update(meetings)
+                  .set({
+                      summary:
+                          "### Overview\nMeeting completed. Background AI summarization was not configured, but your transcript and recording are available above.",
+                      status: "completed",
+                  })
+                  .where(eq(meetings.id, updatedMeeting.id))
+          }
       }
       else if(eventType === "call.recording_ready"){
           const event = payload as CallRecordingReadyEvent
