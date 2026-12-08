@@ -21,6 +21,21 @@ import { ChatCompletionMessageParam } from "openai/resources/index.mjs"
 
 const openaiClient = new OPENAI({apiKey: process.env.OPENAI_API_KEY!})
 
+const processedChatMessageIds = new Set<string>()
+const MAX_PROCESSED_MESSAGE_IDS = 1000
+
+function markMessageProcessed(messageId: string): boolean {
+    if (processedChatMessageIds.has(messageId)) {
+        return false
+    }
+    if (processedChatMessageIds.size >= MAX_PROCESSED_MESSAGE_IDS) {
+        const oldest = processedChatMessageIds.values().next().value
+        if (oldest) processedChatMessageIds.delete(oldest)
+    }
+    processedChatMessageIds.add(messageId)
+    return true
+}
+
 function verifySignatureWithSDK(body: string, signature: string): boolean {
     return streamVideo.verifyWebhook(body, signature)
 }
@@ -175,6 +190,7 @@ export async function POST(req: NextRequest){
         const event = payload as MessageNewEvent
         const userId = event.user?.id
         const channelId = event.channel_id
+        const messageId = event.message?.id
         const text = event.message?.text
 
         if(!userId || !channelId || !text) {
@@ -203,6 +219,10 @@ export async function POST(req: NextRequest){
         }
 
         if(userId !== existingAgent.id) {
+            if (messageId && !markMessageProcessed(messageId)) {
+                return NextResponse.json({ status: "ok", duplicate: true })
+            }
+
             const instructions = `
                 You are an AI assistant helping the user revisit a recently completed meeting.
                 Below is a summary of the meeting, generated from the transcript:
@@ -224,11 +244,11 @@ export async function POST(req: NextRequest){
                 `;
 
             const channel = streamChat.channel("messaging", channelId)
-            await channel.watch()
+            const channelData = await channel.query({ messages: { limit: 6 } })
 
-            const previousMessages = channel.state.messages
+            const previousMessages = (channelData.messages ?? [])
+                .filter((msg) => msg.id !== messageId && msg.text && msg.text.trim() !== "")
                 .slice(-5)
-                .filter((msg) =>msg.text && msg.text.trim() !== "")
                 .map<ChatCompletionMessageParam>((message) => ({
                     role: message.user?.id === existingAgent.id ? "assistant" : "user",
                     content: message.text || "",
@@ -243,7 +263,7 @@ export async function POST(req: NextRequest){
                 model: "gpt-4o",
             })
 
-            const GPTResponseText = GPTResponse.choices[0].message.content
+            const GPTResponseText = GPTResponse.choices[0]?.message?.content
 
             if(!GPTResponseText) {
                 return NextResponse.json(
@@ -257,13 +277,13 @@ export async function POST(req: NextRequest){
                 variant: "botttsNeutral",
             })    
             
-            streamChat.upsertUser({
+            await streamChat.upsertUser({
                 id: existingAgent.id,
                 name: existingAgent.name,
                 image: avatarUrl,
             })
 
-            channel.sendMessage({
+            await channel.sendMessage({
                 text: GPTResponseText,
                 user: {
                     id: existingAgent.id,
