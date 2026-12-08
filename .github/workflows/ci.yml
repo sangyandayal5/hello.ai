@@ -1,0 +1,46 @@
+name: CI Quality Gate
+
+on:
+  push:
+    branches: ["master", "main"]
+  pull_request:
+
+jobs:
+  verify:
+    name: Typecheck, Lint, Test & Build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "yarn"
+
+      - name: Install dependencies
+        run: yarn install --frozen-lockfile --ignore-engines
+
+      - name: Run TypeScript compiler check
+        run: yarn typecheck
+
+      - name: Run ESLint
+        run: yarn lint
+
+      - name: Run automated QA regression tests
+        run: yarn test
+
+      - name: Verify production Next.js build
+        env:
+          DATABASE_URL: "postgresql://ci_user:ci_pass@localhost:5432/ci_db?sslmode=require"
+          BETTER_AUTH_SECRET: "ci_placeholder_secret_minimum_32_characters_long"
+          BETTER_AUTH_URL: "http://localhost:3000"
+          NEXT_PUBLIC_APP_URL: "http://localhost:3000"
+          NEXT_PUBLIC_STREAM_VIDEO_API_KEY: "ci_video_key"
+          STREAM_VIDEO_SECRET_KEY: "ci_video_secret"
+          NEXT_PUBLIC_STREAM_CHAT_API_KEY: "ci_chat_key"
+          STREAM_CHAT_SECRET_KEY: "ci_chat_secret"
+          OPENAI_API_KEY: "sk-ci-placeholder"
+        run: yarn build
