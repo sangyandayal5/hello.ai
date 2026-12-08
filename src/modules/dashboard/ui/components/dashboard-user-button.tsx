@@ -1,4 +1,5 @@
 import { authClient } from "@/lib/auth-client";
+import { useQueryClient } from "@tanstack/react-query";
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -19,6 +20,7 @@ import { Button } from "@/components/ui/button";
 export const DashboardUserButton = () => {
 
     const router = useRouter()
+    const queryClient = useQueryClient()
     const isMobile = useIsMobile()
     const {data, isPending } = authClient.useSession();
 
@@ -26,7 +28,9 @@ export const DashboardUserButton = () => {
         await authClient.signOut({
             fetchOptions: {
                 onSuccess: () => {
-                    router.push("/sign-in")
+                    queryClient.clear()
+                    router.replace("/sign-in")
+                    router.refresh()
                 }
             }
         })
