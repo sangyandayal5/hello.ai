@@ -14,15 +14,49 @@ import { streamChat } from "@/lib/stream-chat";
 
 export const meetingsRouter = createTRPCRouter({
 
-  generateChatToken: protectedProcedure.mutation(async ({ ctx }) => {
-    const token = streamChat.createToken(ctx.auth.user.id)
-    await streamChat.upsertUser({
-      id: ctx.auth.user.id,
-      role: "admin",
-    })
+  generateChatToken: protectedProcedure
+    .input(z.object({ meetingId: z.string().min(1) }))
+    .mutation(async ({ ctx, input }) => {
+      const [existingMeeting] = await db
+        .select()
+        .from(meetings)
+        .where(
+          and(
+            eq(meetings.id, input.meetingId),
+            eq(meetings.userId, ctx.auth.user.id)
+          )
+        )
 
-    return token
-  }),
+      if (!existingMeeting) {
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "Meeting not found",
+        })
+      }
+
+      const expirationTime = Math.floor(Date.now() / 1000) + 3600
+      const issuedAt = Math.floor(Date.now() / 1000) - 60
+
+      const token = streamChat.createToken(
+        ctx.auth.user.id,
+        expirationTime,
+        issuedAt
+      )
+
+      await streamChat.upsertUser({
+        id: ctx.auth.user.id,
+        name: ctx.auth.user.name,
+        role: "user",
+      })
+
+      const channel = streamChat.channel("messaging", existingMeeting.id, {
+        created_by_id: ctx.auth.user.id,
+        members: [ctx.auth.user.id],
+      })
+      await channel.create()
+
+      return token
+    }),
 
   getTranscript: protectedProcedure
     .input(z.object({ id: z.string() }))
@@ -112,28 +146,48 @@ export const meetingsRouter = createTRPCRouter({
     }),
 
 
-  generateToken: protectedProcedure.mutation(async ({ctx}) => {
-    await streamVideo.upsertUsers([
-      {
-        id: ctx.auth.user.id,
-        name: ctx.auth.user.name,
-        role: "admin",
-        image: 
-          ctx.auth.user.image ?? 
-          generatedAvatarUri({ seed: ctx.auth.user.name, variant: "initials" }),
+  generateToken: protectedProcedure
+    .input(z.object({ meetingId: z.string().min(1) }))
+    .mutation(async ({ ctx, input }) => {
+      const [existingMeeting] = await db
+        .select()
+        .from(meetings)
+        .where(
+          and(
+            eq(meetings.id, input.meetingId),
+            eq(meetings.userId, ctx.auth.user.id)
+          )
+        )
+
+      if (!existingMeeting) {
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "Meeting not found",
+        })
       }
-    ])
 
-    const expirationTime = Math.floor(Date.now() / 1000) + 3600
-    const issuedAt = Math.floor(Date.now() / 1000) - 60
+      await streamVideo.upsertUsers([
+        {
+          id: ctx.auth.user.id,
+          name: ctx.auth.user.name,
+          role: "user",
+          image:
+            ctx.auth.user.image ??
+            generatedAvatarUri({ seed: ctx.auth.user.name, variant: "initials" }),
+        },
+      ])
 
-    const token = streamVideo.generateUserToken({
-      user_id: ctx.auth.user.id,
-      exp: expirationTime,
-      validity_in_seconds: issuedAt,
-    })
-    return token
-  }),
+      const expirationTime = Math.floor(Date.now() / 1000) + 3600
+      const issuedAt = Math.floor(Date.now() / 1000) - 60
+
+      const token = streamVideo.generateCallToken({
+        user_id: ctx.auth.user.id,
+        call_cids: [`default:${existingMeeting.id}`],
+        exp: expirationTime,
+        iat: issuedAt,
+      })
+      return token
+    }),
 
   getOne: protectedProcedure
     .input(z.object({ id: z.string() }))
