@@ -233,6 +233,23 @@ export const meetingsRouter = createTRPCRouter({
     create: protectedProcedure
         .input(meetingsInsertSchema)
         .mutation(async ({ input, ctx }) => {
+          const [existingAgent] = await db
+            .select()
+            .from(agents)
+            .where(
+              and(
+                eq(agents.id, input.agentId),
+                eq(agents.userId, ctx.auth.user.id)
+              )
+            )
+
+          if (!existingAgent) {
+            throw new TRPCError({
+              code: "NOT_FOUND",
+              message: "Agent not found",
+            })
+          }
+
           const [createdMeeting] = await db
             .insert(meetings)
             .values({
@@ -263,18 +280,6 @@ export const meetingsRouter = createTRPCRouter({
               }
             })
 
-            const [existingAgent] = await db 
-              .select()
-              .from(agents)
-              .where(eq(agents.id, createdMeeting.agentId))
-
-              if(!existingAgent) {
-                throw new TRPCError({
-                  code: "NOT_FOUND",
-                  message: "Agent not found",
-                })
-              }
-
               await streamVideo.upsertUsers([
                 {
                   id: existingAgent.id,
@@ -293,6 +298,23 @@ export const meetingsRouter = createTRPCRouter({
     update: protectedProcedure
     .input(meetingsUpdateSchema)
         .mutation(async ({ctx, input}) => {
+          const [existingAgent] = await db
+            .select()
+            .from(agents)
+            .where(
+              and(
+                eq(agents.id, input.agentId),
+                eq(agents.userId, ctx.auth.user.id)
+              )
+            )
+
+          if (!existingAgent) {
+            throw new TRPCError({
+              code: 'NOT_FOUND',
+              message: 'Agent not found',
+            })
+          }
+
           const [updatedMeeting] = await db
             .update(meetings)
             .set(input)
