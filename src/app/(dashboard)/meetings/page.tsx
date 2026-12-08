@@ -18,13 +18,6 @@ const Page = async ({ searchParams }: Props) => {
 
     const filters = await loadSearchParams(searchParams)
 
-    const queryClient = getQueryClient()
-    void queryClient.prefetchQuery(
-        trpc.meetings.getMany.queryOptions({
-            ...filters
-        })
-    )
-
     const session = await auth.api.getSession({
         headers: await headers(),
     })
@@ -32,6 +25,13 @@ const Page = async ({ searchParams }: Props) => {
     if(!session){
         redirect("/sign-in")
     }
+
+    const queryClient = getQueryClient()
+    void queryClient.prefetchQuery(
+        trpc.meetings.getMany.queryOptions({
+            ...filters
+        })
+    )
 
     return (
         <>
