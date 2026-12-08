@@ -20,6 +20,7 @@ import {
   FormField,
   FormItem,
   FormLabel,
+  FormMessage,
 } from '@/components/ui/form';
 import { useForm } from 'react-hook-form';
 import { OctagonAlertIcon } from 'lucide-react';
@@ -109,10 +110,12 @@ export const SignInView = () => {
                         <FormControl>
                           <Input
                             type="email"
+                            autoComplete="email"
                             placeholder="m@example.com"
                             {...field}
                           />
                         </FormControl>
+                        <FormMessage />
                       </FormItem>
                     )}
                   ></FormField>
@@ -125,10 +128,12 @@ export const SignInView = () => {
                         <FormControl>
                           <Input
                             type="password"
+                            autoComplete="current-password"
                             placeholder="********"
                             {...field}
                           />
                         </FormControl>
+                        <FormMessage />
                       </FormItem>
                     )}
                   ></FormField>
