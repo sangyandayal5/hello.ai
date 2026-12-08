@@ -132,8 +132,29 @@ export async function POST(req: NextRequest){
               return NextResponse.json({error: "Missing meetingId"}, {status: 400})
           }
 
+          const [existingMeeting] = await db
+              .select()
+              .from(meetings)
+              .where(eq(meetings.id, meetingId))
+
+          const leftUserId = event.participant?.user?.id
+          if (existingMeeting && leftUserId === existingMeeting.agentId) {
+              return NextResponse.json({ status: "ok" })
+          }
+
           const call = streamVideo.video.call("default", meetingId)
-          await call.end()
+          try {
+              const callData = await call.get()
+              const activeParticipants = callData.call.session?.participants ?? []
+              const remainingHumans = activeParticipants.filter(
+                  (p) => p.user?.id && p.user.id !== existingMeeting?.agentId
+              )
+              if (remainingHumans.length === 0) {
+                  await call.end()
+              }
+          } catch {
+              // Call already ended or unavailable
+          }
       }
       else if(eventType === "call.session_ended"){
           const event = payload as CallEndedEvent
