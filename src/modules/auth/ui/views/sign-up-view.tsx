@@ -19,6 +19,7 @@ import {
   FormField,
   FormItem,
   FormLabel,
+  FormMessage,
 } from '@/components/ui/form';
 import { useForm } from 'react-hook-form';
 import { OctagonAlertIcon } from 'lucide-react';
@@ -27,10 +28,13 @@ import Image from 'next/image';
 
 const formSchema = z
   .object({
-    name: z.string().min(1, { message: 'Name is required' }),
-    email: z.string().email(),
-    password: z.string().min(1, { message: 'password is required' }),
-    confirmPassword: z.string().min(1, { message: 'password is required' }),
+    name: z.string().trim().min(1, { message: 'Name is required' }),
+    email: z.string().email({ message: 'Valid email is required' }),
+    password: z
+      .string()
+      .min(8, { message: 'Password must be at least 8 characters' })
+      .max(128, { message: 'Password must be at most 128 characters' }),
+    confirmPassword: z.string().min(1, { message: 'Please confirm your password' }),
   })
   .refine((data) => data.password === data.confirmPassword, {
     message: "Passwords don't match",
@@ -118,11 +122,13 @@ export const SignUpView = () => {
                         <FormLabel>Name</FormLabel>
                         <FormControl>
                           <Input
-                            type="name"
+                            type="text"
+                            autoComplete="name"
                             placeholder="John Doe"
                             {...field}
                           />
                         </FormControl>
+                        <FormMessage />
                       </FormItem>
                     )}
                   ></FormField>
@@ -135,10 +141,12 @@ export const SignUpView = () => {
                         <FormControl>
                           <Input
                             type="email"
+                            autoComplete="email"
                             placeholder="m@example.com"
                             {...field}
                           />
                         </FormControl>
+                        <FormMessage />
                       </FormItem>
                     )}
                   ></FormField>
@@ -151,10 +159,12 @@ export const SignUpView = () => {
                         <FormControl>
                           <Input
                             type="password"
+                            autoComplete="new-password"
                             placeholder="********"
                             {...field}
                           />
                         </FormControl>
+                        <FormMessage />
                       </FormItem>
                     )}
                   ></FormField>
@@ -167,10 +177,12 @@ export const SignUpView = () => {
                         <FormControl>
                           <Input
                             type="password"
+                            autoComplete="new-password"
                             placeholder="********"
                             {...field}
                           />
                         </FormControl>
+                        <FormMessage />
                       </FormItem>
                     )}
                   ></FormField>
