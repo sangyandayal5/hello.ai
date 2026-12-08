@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react"
+import { useState, useEffect, useCallback } from "react"
 import { useMutation } from "@tanstack/react-query"
 import { Channel as StreamChannel } from "stream-chat"
 
@@ -38,9 +38,13 @@ export const ChatUI = ({
     )
 
     const [channel, setChannel] = useState<StreamChannel>()
+    const tokenProvider = useCallback(
+        () => generateChatToken({ meetingId }),
+        [generateChatToken, meetingId]
+    )
     const client = useCreateChatClient({
         apiKey: process.env.NEXT_PUBLIC_STREAM_CHAT_API_KEY!,
-        tokenOrProvider: generateChatToken,
+        tokenOrProvider: tokenProvider,
         userData: {
             id: userId,
             name: userName,
