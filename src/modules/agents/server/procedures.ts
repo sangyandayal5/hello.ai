@@ -119,7 +119,8 @@ export const agentsRouter = createTRPCRouter({
       .from(agents)
       .where(
         and(
-
+          eq(agents.userId, ctx.auth.user.id),
+          search ? ilike(agents.name, `%${search}%`) : undefined,
         )
       )
 
