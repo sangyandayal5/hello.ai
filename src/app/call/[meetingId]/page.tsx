@@ -3,7 +3,9 @@ import { getQueryClient, trpc } from "@/trpc/server"
 import { dehydrate, HydrationBoundary } from "@tanstack/react-query"
 import { headers } from "next/headers"
 import { redirect } from "next/navigation"
-import { CallView } from "../ui/views/call-view"
+import { Suspense } from "react"
+import { ErrorBoundary } from "react-error-boundary"
+import { CallView, CallViewError, CallViewLoading } from "../ui/views/call-view"
 
 interface Props {
     params: Promise<{
@@ -29,7 +31,11 @@ const Page = async ({ params } : Props) => {
 
     return (
         <HydrationBoundary state={dehydrate(queryClient)}>
-            <CallView meetingId={meetingId} />
+            <Suspense fallback={<CallViewLoading />}>
+                <ErrorBoundary fallback={<CallViewError />}>
+                    <CallView meetingId={meetingId} />
+                </ErrorBoundary>
+            </Suspense>
         </HydrationBoundary>
     )
 }
